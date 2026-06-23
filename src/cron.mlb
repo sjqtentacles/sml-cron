@@ -1,0 +1,9 @@
+(* MLB for the sml-cron library: the vendored sml-datetime sources plus the
+ * cron schedule sources. Consumers reference this file.
+ *
+ * The dependency .mlb file is brought in WITHOUT a `local` wrapper so that
+ * consumers (the test suite, examples) can name `DateTime` alongside `Cron`. *)
+$(SML_LIB)/basis/basis.mlb
+../lib/github.com/sjqtentacles/sml-datetime/datetime.mlb
+cron.sig
+cron.sml

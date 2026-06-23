@@ -1,0 +1,74 @@
+(* cron.sig
+
+   A parser and schedule calculator for standard 5-field cron expressions,
+   built on the vendored `sml-datetime` for all calendar arithmetic.
+
+   A cron expression has five whitespace-separated fields:
+
+       minute  hour  day-of-month  month  day-of-week
+        0-59   0-23      1-31       1-12      0-6        (0 = Sunday)
+
+   Each field is one of:
+     *          every value in the field's range
+     a          a single value
+     a-b        the inclusive range a..b
+     a,b,c      a list of values/ranges/steps (comma-separated)
+     */n        every n-th value across the whole range (step n from the min)
+     a-b/n      every n-th value within the range a..b
+     a/n        every n-th value from a to the field maximum (a-max/n)
+
+   This module never reads a clock: the reference instant ("now") is always
+   supplied by the caller as a `DateTime.datetime`. Everything is pure,
+   deterministic, I/O-free, and timezone-free (datetimes are treated as plain
+   wall-clock instants, exactly as `sml-datetime` stores them).
+
+   FIRING INSTANTS. Cron fires at the start of a minute, so a "firing time" is
+   a `datetime` whose second and nano are both 0. `matches` only holds for such
+   minute-aligned instants; `next`/`prev` only ever return minute-aligned
+   instants.
+
+   DAY-OF-MONTH vs DAY-OF-WEEK. Following Vixie/POSIX cron: when BOTH the
+   day-of-month and the day-of-week fields are restricted (neither is `*`), a
+   day matches if it satisfies EITHER field (union). When one of them is `*`,
+   only the other constrains the day (intersection with the rest). This module
+   follows that rule and it is covered by tests.
+
+   BOUNDED SEARCH. Some schedules can never fire (e.g. `0 0 30 2 *`, Feb 30).
+   `next`/`prev` scan minute by minute but cap the search horizon at a few
+   years; if no firing instant is found within the horizon they raise
+   `Unsatisfiable`. *)
+
+signature CRON =
+sig
+  type datetime = DateTime.datetime
+
+  (* A parsed cron schedule. Opaque. *)
+  type expr
+
+  (* Raised by `next`/`prev` when no firing instant exists within the bounded
+     search horizon (see SEARCH_YEARS). *)
+  exception Unsatisfiable
+
+  (* Parse a 5-field cron expression. Returns NONE on any malformed input
+     (wrong field count, out-of-range values, bad step/range syntax, etc.).
+     Fields are separated by runs of spaces and/or tabs; leading and trailing
+     whitespace is ignored. *)
+  val parse : string -> expr option
+
+  (* Does the given instant satisfy the schedule? Only minute-aligned instants
+     (second = 0, nano = 0) can match. *)
+  val matches : expr -> datetime -> bool
+
+  (* The first firing instant strictly after the given instant. Raises
+     `Unsatisfiable` if none occurs within the search horizon. *)
+  val next : expr -> datetime -> datetime
+
+  (* The last firing instant strictly before the given instant. Raises
+     `Unsatisfiable` if none occurs within the search horizon. *)
+  val prev : expr -> datetime -> datetime
+
+  (* `nextN e t n` is the next `n` firing instants strictly after `t`, in
+     strictly ascending order. Returns the empty list for n <= 0. Raises
+     `Unsatisfiable` if fewer than `n` firings occur within the horizon. *)
+  val nextN : expr -> datetime -> int -> datetime list
+end

@@ -1,0 +1,5 @@
+package github.com/sjqtentacles/sml-cron
+
+require {
+  github.com/sjqtentacles/sml-datetime
+}

@@ -1,0 +1,16 @@
+(* Test executable basis: the cron library (which pulls in the vendored
+   sml-datetime) plus the harness, helpers, and per-feature suites. *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/cron.mlb
+
+harness.sml
+support.sml
+test_parse.sml
+test_matches.sml
+test_next.sml
+test_prev.sml
+test_nextn.sml
+test_bounds.sml
+entry.sml
+main.sml
