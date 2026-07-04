@@ -14,7 +14,7 @@ byte-identically under both [MLton](http://mlton.org/) and
 
 ## Status
 
-- 109 assertions, green on MLton and Poly/ML.
+- 112 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-datetime` only; deterministic across compilers.
 - Vendors `sml-datetime` (Layout B) under
   `lib/github.com/sjqtentacles/sml-datetime/`, so the repo builds standalone.
@@ -146,11 +146,12 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (109 assertions), pinned to
+Both compilers run the same strict-TDD suite (112 assertions), pinned to
 hand-computed reference values:
 
 - **parsing** — accepts `* * * * *`, `*/15 * * * *`, `0 9 * * 1-5`, `0 0 1 * *`,
-  and lists/ranges/steps; rejects wrong field counts, out-of-range values, zero
+  and lists/ranges/steps; rejects wrong field counts, out-of-range values
+  (including oversized fields that would overflow a 32-bit `int`), zero
   or negative steps, inverted ranges, and dangling separators;
 - **matches** — hand-picked timestamps for every-minute, `*/15`, weekday, first
   of month, the dom/dow union rule, and month lists;

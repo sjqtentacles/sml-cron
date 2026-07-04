@@ -51,6 +51,8 @@ sig
 
   (* Parse a 5-field cron expression. Returns NONE on any malformed input
      (wrong field count, out-of-range values, bad step/range syntax, etc.).
+     Numeric fields are bounded to the signed 32-bit range, so an oversized
+     field yields NONE rather than overflowing the default `int`.
      Fields are separated by runs of spaces and/or tabs; leading and trailing
      whitespace is ignored. *)
   val parse : string -> expr option

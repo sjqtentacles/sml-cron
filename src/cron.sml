@@ -47,9 +47,20 @@ struct
         else if x < y then x :: y :: ys
         else y :: insert (x, ys)
 
+  (* Parse a decimal field to the default `int`, returning NONE when out of the
+     signed 32-bit range. `Int.fromString` RAISES Overflow past 2^31 on a
+     32-bit `int` (MLton) yet accepts far larger values on a 63-bit `int`
+     (Poly/ML) -- an untrusted oversized field would crash one compiler and
+     diverge on the other. Going through IntInf and bounds-checking keeps the
+     parse total and byte-identical; an out-of-range field is NONE (rejected). *)
   fun parseInt s =
     if s = "" orelse not (CharVector.all Char.isDigit s) then NONE
-    else Int.fromString s
+    else
+      (case IntInf.fromString s of
+           SOME n =>
+             if n >= ~2147483648 andalso n <= 2147483647
+             then SOME (IntInf.toInt n) else NONE
+         | NONE => NONE)
 
   (* Split a string on a single delimiter char into its (non-empty-checked)
      pieces, preserving empties so we can reject things like "1,,2". *)

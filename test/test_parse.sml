@@ -45,6 +45,15 @@ struct
       val () = Harness.check "step negative"        (rejects "*/-2 * * * *")
       val () = Harness.check "bad range hi<lo"      (rejects "5-2 * * * *")
       val () = Harness.check "range out of bounds"  (rejects "0-60 * * * *")
+      (* An oversized numeric field must be rejected, not overflow the default
+         `int`: Int.fromString raises Overflow past 2^31 on a 32-bit int
+         (MLton) but accepts it on a 63-bit int (Poly/ML). The parser bounds
+         it so the result is NONE (rejected) byte-identically on both. *)
+      val () = Harness.check "oversized minute (12 digits)"
+                                                    (rejects "999999999999 * * * *")
+      val () = Harness.check "minute at 2^31"       (rejects "2147483648 * * * *")
+      val () = Harness.check "oversized field does not raise"
+                   ((Cron.parse "999999999999 * * * *"; true) handle _ => false)
       val () = Harness.check "empty list element"   (rejects "1,,2 * * * *")
       val () = Harness.check "trailing comma"       (rejects "1,2, * * * *")
       val () = Harness.check "dangling dash"        (rejects "1- * * * *")
