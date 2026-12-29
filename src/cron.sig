@@ -35,9 +35,9 @@
    month.
 
    BOUNDED SEARCH. Some schedules can never fire (e.g. `0 0 30 2 *`, Feb 30).
-   `next`/`prev` scan minute by minute but cap the search horizon at a few
-   years; if no firing instant is found within the horizon they raise
-   `Unsatisfiable`. *)
+   `next`/`prev` cap the search horizon at 41 years, one more than the longest
+   gap a schedule can have (Feb 29 on a given weekday, `0 0 29 2 */7`, across
+   2100); if no firing instant is found within it they raise `Unsatisfiable`. *)
 
 signature CRON =
 sig
@@ -47,7 +47,7 @@ sig
   type expr
 
   (* Raised by `next`/`prev` when no firing instant exists within the bounded
-     search horizon (see SEARCH_YEARS). *)
+     search horizon (see BOUNDED SEARCH). *)
   exception Unsatisfiable
 
   (* Parse a 5-field cron expression. Returns NONE on any malformed input

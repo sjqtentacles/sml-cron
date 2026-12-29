@@ -14,7 +14,7 @@ byte-identically under both [MLton](http://mlton.org/) and
 
 ## Status
 
-- 134 assertions, green on MLton and Poly/ML.
+- 141 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-datetime` only; deterministic across compilers.
 - Vendors `sml-datetime` (Layout B) under
   `lib/github.com/sjqtentacles/sml-datetime/`, so the repo builds standalone.
@@ -113,10 +113,10 @@ instants, and `next`/`prev` only ever return minute-aligned instants.
 ### Bounded search
 
 Some expressions can never fire (e.g. `0 0 30 2 *` — February never has 30
-days). `next`/`prev`/`nextN` scan minute by minute but cap the horizon at 9
-years (which comfortably covers the worst-case gap between firings, the 8-year
-leap-day skip around non-leap century years). If no firing instant is found
-within the horizon they raise `Cron.Unsatisfiable` rather than looping forever.
+days). `next`/`prev`/`nextN` cap the horizon at 41 years, one more than the
+longest gap between two firings (Feb 29 on a given weekday, `0 0 29 2 */7`,
+across 2100). If no firing instant is found within the horizon they raise
+`Cron.Unsatisfiable` rather than looping forever.
 
 ## API (`signature CRON`)
 
@@ -147,7 +147,7 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (134 assertions), pinned to
+Both compilers run the same strict-TDD suite (141 assertions), pinned to
 hand-computed reference values:
 
 - **parsing** — accepts `* * * * *`, `*/15 * * * *`, `0 9 * * 1-5`, `0 0 1 * *`,
@@ -164,7 +164,8 @@ hand-computed reference values:
 - **nextN** — returns the requested count in strictly ascending order, matching
   iterated `next`, with the right edge-case behavior for `n <= 0`;
 - **bounded search** — impossible schedules (`0 0 30 2 *`, `0 0 31 4 *`) raise
-  `Unsatisfiable`, while rare-but-possible ones (`0 0 29 2 *`) are still found.
+  `Unsatisfiable`, while rare-but-possible ones (`0 0 29 2 *`,
+  `0 0 29 2 */7`) are still found.
 
 ## Vendoring
 
