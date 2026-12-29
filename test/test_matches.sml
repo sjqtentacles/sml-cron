@@ -53,6 +53,30 @@ struct
       val () = Harness.checkBool "15th matches regardless of weekday" (true, C.matches dom15 (dt (2024, 1, 15, 0, 0)))
       val () = Harness.checkBool "14th rejected" (false, C.matches dom15 (dt (2024, 1, 14, 0, 0)))
 
+      val () = Harness.section "matches: day rule by leading `*` (dom x dow)"
+      (* January 2024: the 1st is an odd Monday, the 3rd an odd Wednesday, the
+         8th an even Monday, the 10th an even Wednesday. A day field that begins
+         with `*` makes the two fields intersect. */2 in day-of-week is
+         Sun, Tue, Thu, Sat; the 7th is an odd Sunday, the 6th an even
+         Saturday. *)
+      fun days (dom, dow) =
+        let val e = parseOrDie ("0 0 " ^ dom ^ " * " ^ dow)
+        in List.filter (fn d => C.matches e (dt (2024, 1, d, 0, 0)))
+             [1, 3, 6, 7, 8, 10]
+        end
+      fun chk (dom, dow, expected) =
+        Harness.checkIntList (dom ^ " with " ^ dow) (expected, days (dom, dow))
+      val () = chk ("*", "*", [1, 3, 6, 7, 8, 10])
+      val () = chk ("*", "*/2", [6, 7])
+      val () = chk ("*", "1", [1, 8])
+      val () = chk ("*/2", "*", [1, 3, 7])
+      val () = chk ("*/2", "*/2", [7])
+      val () = chk ("*/2", "1", [1])
+      val () = chk ("3,8", "*", [3, 8])
+      val () = chk ("3,7", "*/2", [7])
+      val () = chk ("3,8", "1", [1, 3, 8])
+      val () = chk ("1-31/2", "1", [1, 3, 7, 8])
+
       val () = Harness.section "matches: list of months (0 0 1 1,7 *)"
       val janJul = parseOrDie "0 0 1 1,7 *"
       val () = Harness.checkBool "Jan 1 matches" (true, C.matches janJul (dt (2024, 1, 1, 0, 0)))

@@ -18,6 +18,11 @@ struct
     { date = { year = y, month = mo, day = d },
       time = { hour = h, minute = mi, second = s, nano = 0 } }
 
+  (* Build a datetime with explicit seconds and nanoseconds. *)
+  fun dtn (y, mo, d, h, mi, s, n) : D.datetime =
+    { date = { year = y, month = mo, day = d },
+      time = { hour = h, minute = mi, second = s, nano = n } }
+
   (* Exact integer identity for comparisons. *)
   fun epoch (x : D.datetime) = D.toEpochSecond x
 

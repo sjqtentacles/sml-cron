@@ -5,7 +5,7 @@
    Each of the five fields is compiled to a boolean membership predicate over
    its integer range (precomputed as a sorted int list of allowed values). The
    schedule additionally records whether the day-of-month and day-of-week
-   fields were `*`, which selects the Vixie union/intersection rule for days.
+   fields began with `*`, which selects the Vixie union/intersection rule for days.
 
    `matches` is a pure membership test. `next`/`prev` work on epoch seconds
    (exact `LargeInt.int`, so safe on 32-bit MLton) and step one minute at a
@@ -21,7 +21,7 @@ struct
   exception Unsatisfiable
 
   (* A field: the set of permitted values (sorted, distinct) and whether the
-     source token was a bare `*` (needed for the day union rule). *)
+     source token began with `*` (needed for the day union rule). *)
   type field = { values : int list, star : bool }
 
   type expr =
@@ -88,7 +88,8 @@ struct
         else
           let
             fun gather (v, acc) =
-              if v > b then List.rev acc
+              (* compare before adding: v + step may not fit in an int *)
+              if step > b - v then List.rev (v :: acc)
               else gather (v + step, v :: acc)
           in
             SOME (gather (a, []))
@@ -135,7 +136,7 @@ struct
   (* Parse a whole field (comma-separated list of elements). *)
   fun parseField (lo, hi) s =
     let
-      val star = (s = "*")
+      val star = String.isPrefix "*" s
       val elems = splitOn #"," s
       fun go ([], acc) = SOME acc
         | go (e :: es, acc) =
@@ -187,8 +188,8 @@ struct
           val domOk = fieldHas (#dom e) day
           val dowOk = fieldHas (#dow e) dowVal
         in
-          (* Vixie rule: if both dom and dow are restricted, a day matches when
-             EITHER holds; otherwise both (with the `*` side always true). *)
+          (* Vixie rule: if neither dom nor dow began with `*`, a day matches
+             when EITHER holds; otherwise when both do. *)
           if (not domStar) andalso (not dowStar)
           then domOk orelse dowOk
           else domOk andalso dowOk
@@ -243,10 +244,11 @@ struct
   fun prev e dtv =
     let
       val now = D.toEpochSecond dtv
-      (* Strictly before: start at the previous minute boundary. If `now` is
-         exactly on a minute boundary, step back a full minute. *)
+      (* Strictly before: start at the previous minute boundary. If the
+         reference is exactly on a minute boundary, step back a full minute.
+         The epoch second drops the nanoseconds, so check those too. *)
       val fl = floorToMinute now
-      val start = if fl = now then fl - secondsPerMinute else fl
+      val start = if fl = now andalso #nano (#time dtv) = 0 then fl - secondsPerMinute else fl
     in
       D.fromEpochSecond (prevFrom e start)
     end

@@ -27,11 +27,12 @@
    minute-aligned instants; `next`/`prev` only ever return minute-aligned
    instants.
 
-   DAY-OF-MONTH vs DAY-OF-WEEK. Following Vixie/POSIX cron: when BOTH the
-   day-of-month and the day-of-week fields are restricted (neither is `*`), a
-   day matches if it satisfies EITHER field (union). When one of them is `*`,
-   only the other constrains the day (intersection with the rest). This module
-   follows that rule and it is covered by tests.
+   DAY-OF-MONTH vs DAY-OF-WEEK. Following Vixie cron: when NEITHER the
+   day-of-month nor the day-of-week field begins with `*`, a day matches if it
+   satisfies EITHER field (union). When one of them begins with `*`, a day must
+   satisfy both; a plain `*` always holds, so then only the other field
+   constrains the day, while `0 0 */2 * 1` means Mondays on odd days of the
+   month.
 
    BOUNDED SEARCH. Some schedules can never fire (e.g. `0 0 30 2 *`, Feb 30).
    `next`/`prev` scan minute by minute but cap the search horizon at a few

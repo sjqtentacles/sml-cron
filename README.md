@@ -14,7 +14,7 @@ byte-identically under both [MLton](http://mlton.org/) and
 
 ## Status
 
-- 112 assertions, green on MLton and Poly/ML.
+- 134 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-datetime` only; deterministic across compilers.
 - Vendors `sml-datetime` (Layout B) under
   `lib/github.com/sjqtentacles/sml-datetime/`, so the repo builds standalone.
@@ -97,11 +97,12 @@ field's range. Names for months/weekdays (`JAN`, `MON`, …) are **not** support
 
 ### Day-of-month / day-of-week semantics
 
-Following Vixie/POSIX cron: when **both** the day-of-month and day-of-week
-fields are restricted (neither is `*`), a day fires if it satisfies **either**
-field (union). When one of them is `*`, only the other constrains the day. For
-example `0 0 13 * 5` fires at midnight on the 13th of any month **and** on every
-Friday, whereas `0 0 13 * *` fires only on the 13th.
+Following Vixie cron: when **neither** the day-of-month nor the day-of-week
+field begins with `*`, a day fires if it satisfies **either** field (union). When
+one of them begins with `*`, a day must satisfy **both**. For example
+`0 0 13 * 5` fires at midnight on the 13th of any month **and** on every Friday,
+whereas `0 0 13 * *` fires only on the 13th, and `0 0 */2 * 1` fires only on
+Mondays that fall on an odd day of the month.
 
 ### Firing instants
 
@@ -146,7 +147,7 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (112 assertions), pinned to
+Both compilers run the same strict-TDD suite (134 assertions), pinned to
 hand-computed reference values:
 
 - **parsing** — accepts `* * * * *`, `*/15 * * * *`, `0 9 * * 1-5`, `0 0 1 * *`,
@@ -154,7 +155,8 @@ hand-computed reference values:
   (including oversized fields that would overflow a 32-bit `int`), zero
   or negative steps, inverted ranges, and dangling separators;
 - **matches** — hand-picked timestamps for every-minute, `*/15`, weekday, first
-  of month, the dom/dow union rule, and month lists;
+  of month, the dom/dow rule for every mix of `*`, `*/2` and lists, and month
+  lists;
 - **next/prev** — correct across minute, hour, day, month, and year rollovers
   (e.g. `0 0 1 * *` from mid-month → the 1st of next month at `00:00`), weekend
   skipping for `0 9 * * 1-5`, the leap-day jump `2024-02-29 → 2028-02-29`, and a
