@@ -27,6 +27,20 @@ struct
       val () = Harness.check "leading/trailing ws" (accepts "  0 9 * * 1-5  ")
       val () = Harness.check "tabs between fields" (accepts "0\t9\t*\t*\t1-5")
 
+      val () = Harness.section "parse: steps past the end of the field"
+      fun total s = (accepts s) handle Overflow => false
+      val () = Harness.check "*/2147483647 in day-of-month" (total "* * */2147483647 * *")
+      val () = Harness.check "1/2147483647 in minute"       (total "1/2147483647 * * * *")
+      val () = Harness.check "0-59/2147483647 in minute"    (total "0-59/2147483647 * * * *")
+      (* a step of 58 from 1 lands exactly on 59; a step of 59 lands past it *)
+      fun fires (s, mi) =
+        case Cron.parse s of
+          SOME e => Cron.matches e (Support.dt (2024, 6, 15, 0, mi))
+        | NONE => false
+      val () = Harness.check "1/58 includes 59"   (fires ("1/58 * * * *", 59))
+      val () = Harness.check "1/59 includes 1"    (fires ("1/59 * * * *", 1))
+      val () = Harness.check "1/59 excludes 59"   (not (fires ("1/59 * * * *", 59)))
+
       val () = Harness.section "parse: rejects malformed expressions"
       val () = Harness.check "empty string"        (rejects "")
       val () = Harness.check "only whitespace"      (rejects "   ")

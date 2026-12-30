@@ -5,12 +5,13 @@
    Each of the five fields is compiled to a boolean membership predicate over
    its integer range (precomputed as a sorted int list of allowed values). The
    schedule additionally records whether the day-of-month and day-of-week
-   fields were `*`, which selects the Vixie union/intersection rule for days.
+   fields began with `*`, which selects the Vixie union/intersection rule for days.
 
    `matches` is a pure membership test. `next`/`prev` work on epoch seconds
-   (exact `LargeInt.int`, so safe on 32-bit MLton) and step one minute at a
-   time from the minute boundary adjacent to the reference instant, capped at a
-   bounded horizon so impossible schedules terminate. *)
+   (exact `LargeInt.int`, so safe on 32-bit MLton) and step from the minute
+   boundary adjacent to the reference instant, one minute at a time on days that
+   match and a whole day at a time over days that do not, capped at a bounded
+   horizon so impossible schedules terminate. *)
 
 structure Cron :> CRON =
 struct
@@ -21,7 +22,7 @@ struct
   exception Unsatisfiable
 
   (* A field: the set of permitted values (sorted, distinct) and whether the
-     source token was a bare `*` (needed for the day union rule). *)
+     source token began with `*` (needed for the day union rule). *)
   type field = { values : int list, star : bool }
 
   type expr =
@@ -33,10 +34,10 @@ struct
 
   (* ----- Parsing ------------------------------------------------------- *)
 
-  (* Forward search horizon. The largest gap between consecutive firings of a
-     *possible* schedule is the leap-day case (Feb 29), which can skip 8 years
-     (e.g. 1900/2100 are not leap years). 9 years comfortably covers it. *)
-  val searchYears = 9
+  (* Search horizon. The largest gap between consecutive firings of a *possible*
+     schedule is Feb 29 on one given weekday (`0 0 29 2 */7`): normally at most
+     28 years, but 40 across a century year that is not a leap year. *)
+  val searchYears = 41
 
   fun member (x, xs) = List.exists (fn y => y = x) xs
 
@@ -88,7 +89,8 @@ struct
         else
           let
             fun gather (v, acc) =
-              if v > b then List.rev acc
+              (* compare before adding: v + step may not fit in an int *)
+              if step > b - v then List.rev (v :: acc)
               else gather (v + step, v :: acc)
           in
             SOME (gather (a, []))
@@ -135,7 +137,7 @@ struct
   (* Parse a whole field (comma-separated list of elements). *)
   fun parseField (lo, hi) s =
     let
-      val star = (s = "*")
+      val star = String.isPrefix "*" s
       val elems = splitOn #"," s
       fun go ([], acc) = SOME acc
         | go (e :: es, acc) =
@@ -171,14 +173,9 @@ struct
 
   fun fieldHas (f : field) v = member (v, #values f)
 
-  fun matches (e : expr) (dtv : datetime) =
-    let
-      val { date = { year, month, day }, time = { hour, minute, second, nano } } = dtv
-    in
-      second = 0 andalso nano = 0
-      andalso fieldHas (#minute e) minute
-      andalso fieldHas (#hour e) hour
-      andalso fieldHas (#month e) month
+  (* Do the month and the two day fields accept this date? *)
+  fun matchesDate (e : expr) ({ year, month, day } : D.date) =
+      fieldHas (#month e) month
       andalso
         let
           val dowVal = D.dayOfWeek { year = year, month = month, day = day }
@@ -187,12 +184,21 @@ struct
           val domOk = fieldHas (#dom e) day
           val dowOk = fieldHas (#dow e) dowVal
         in
-          (* Vixie rule: if both dom and dow are restricted, a day matches when
-             EITHER holds; otherwise both (with the `*` side always true). *)
+          (* Vixie rule: if neither dom nor dow began with `*`, a day matches
+             when EITHER holds; otherwise when both do. *)
           if (not domStar) andalso (not dowStar)
           then domOk orelse dowOk
           else domOk andalso dowOk
         end
+
+  fun matches (e : expr) (dtv : datetime) =
+    let
+      val { date, time = { hour, minute, second, nano } } = dtv
+    in
+      second = 0 andalso nano = 0
+      andalso fieldHas (#minute e) minute
+      andalso fieldHas (#hour e) hour
+      andalso matchesDate e date
     end
 
   (* ----- Bounded scan -------------------------------------------------- *)
@@ -209,13 +215,20 @@ struct
     in if r = 0 then s else s - r end
 
   fun nextFrom (e : expr) (startSec : LargeInt.int) =
-    (* Scan forward by minute, return the first matching epoch second. *)
+    (* Return the first matching epoch second, skipping to the next midnight
+       from a day that cannot match. *)
     let
       val limit = startSec + horizonSeconds
       fun loop sec =
         if sec > limit then raise Unsatisfiable
-        else if matches e (D.fromEpochSecond sec) then sec
-        else loop (sec + secondsPerMinute)
+        else
+          let val dtv = D.fromEpochSecond sec
+          in
+            if not (matchesDate e (#date dtv))
+            then loop (sec - sec mod secondsPerDay + secondsPerDay)
+            else if matches e dtv then sec
+            else loop (sec + secondsPerMinute)
+          end
     in
       loop startSec
     end
@@ -225,8 +238,15 @@ struct
       val limit = startSec - horizonSeconds
       fun loop sec =
         if sec < limit then raise Unsatisfiable
-        else if matches e (D.fromEpochSecond sec) then sec
-        else loop (sec - secondsPerMinute)
+        else
+          let val dtv = D.fromEpochSecond sec
+          in
+            (* 23:59 of the day before, from a day that cannot match *)
+            if not (matchesDate e (#date dtv))
+            then loop (sec - sec mod secondsPerDay - secondsPerMinute)
+            else if matches e dtv then sec
+            else loop (sec - secondsPerMinute)
+          end
     in
       loop startSec
     end
@@ -243,10 +263,11 @@ struct
   fun prev e dtv =
     let
       val now = D.toEpochSecond dtv
-      (* Strictly before: start at the previous minute boundary. If `now` is
-         exactly on a minute boundary, step back a full minute. *)
+      (* Strictly before: start at the previous minute boundary. If the
+         reference is exactly on a minute boundary, step back a full minute.
+         The epoch second drops the nanoseconds, so check those too. *)
       val fl = floorToMinute now
-      val start = if fl = now then fl - secondsPerMinute else fl
+      val start = if fl = now andalso #nano (#time dtv) = 0 then fl - secondsPerMinute else fl
     in
       D.fromEpochSecond (prevFrom e start)
     end
